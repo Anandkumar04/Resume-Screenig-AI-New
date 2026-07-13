@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Resume Screening AI</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body { background: #f8f9fa; }
+        .main-card {
+            max-width: 850px;
+            margin: 50px auto;
+            padding: 35px;
+            border-radius: 16px;
+            box-shadow: 0 4px 24px rgba(0,0,0,0.06);
+            background: white;
+        }
+        .drop-zone {
+            border: 2px dashed #dee2e6;
+            padding: 30px;
+            border-radius: 10px;
+            text-align: center;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        .drop-zone:hover { border-color: #0d6efd; background: #f8f9ff; }
+        .drop-zone.dragover { border-color: #0d6efd; background: #e7f0ff; }
+        .btn-primary { padding: 10px 40px; font-weight: 500; }
+        #results { display: none; animation: fadeIn 0.5s; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .result-item { border-left: 4px solid #0d6efd; padding: 12px 16px; margin: 8px 0; background: #f8f9fa; border-radius: 4px; }
+        .badge-confidence { font-size: 14px; padding: 6px 12px; }
+        .compare-view { display: none; margin-top: 20px; }
+    </style>
+</head>
+<body>
+
+<nav class="navbar navbar-light bg-white shadow-sm">
+  <div class="container">
+    <a class="navbar-brand fw-bold" href="#">
+      <i class="fas fa-file-alt text-primary me-2"></i> Resume Screening AI
+    </a>
+    <div class="navbar-nav ms-auto">
+      <a class="nav-link" href="/about">About</a>
+    </div>
+  </div>
+</nav>
+
+<div class="container">
+    <div class="main-card">
+        <!-- Header -->
+        <h1 class="text-center mb-2">📄 Resume Screening AI</h1>
+        <p class="text-center text-muted mb-4">Upload or paste a resume for instant AI-powered analysis</p>
+
+        <!-- Paste Text -->
+        <div class="mb-3">
+            <label class="form-label fw-semibold">📝 Paste Resume Text</label>
+            <textarea id="resume-text" class="form-control" rows="4" placeholder="Paste your resume content here..."></textarea>
+        </div>
+
+        <!-- Upload File -->
+        <div class="mb-3">
+            <label class="form-label fw-semibold">📁 Upload Resume File</label>
+            <div class="drop-zone" id="dropZone">
+                <p class="mb-1">📤 Drag & drop or click to upload</p>
+                <small class="text-muted">Supports PDF, DOC, DOCX, TXT (max 5MB)</small>
+                <input type="file" id="file-input" class="form-control mt-2" accept=".pdf,.doc,.docx,.txt" style="display:none;">
+            </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="d-flex gap-2 flex-wrap mt-4 mb-3">
+            <button class="btn btn-primary" id="analyzeBtn">🚀 Analyze Resume</button>
+            <button class="btn btn-outline-secondary" id="batchBtn">📁 Batch Analyze</button>
+            <button class="btn btn-outline-info" id="dashBtn">📊 Dashboard</button>
+            <button class="btn btn-outline-danger" id="clearBtn">🗑️ Clear</button>
+        </div>
+
+        <!-- Loading -->
+        <div id="loading" style="display:none;" class="mt-4">
+            <div class="progress">
+                <div class="progress-bar progress-bar-striped progress-bar-animated" style="width:100%">⏳ Analyzing...</div>
+            </div>
+            <p class="text-muted text-center mt-2 small">Processing your resume...</p>
+        </div>
+
+        <!-- Results -->
+        <div id="results" class="mt-4">
+            <hr>
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h5 class="mb-0">📊 Analysis Results</h5>
+                <button class="btn btn-sm btn-outline-secondary" id="compareBtn" disabled>Compare Selected</button>
+            </div>
+            <div id="results-content"></div>
+
+            <div id="compareView" class="compare-view card">
+                <div class="card-body">
+                    <h6>Compare Resumes</h6>
+                    <div class="row">
+                        <div class="col-md-6"><pre id="compareLeft" class="small"></pre></div>
+                        <div class="col-md-6"><pre id="compareRight" class="small"></pre></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="errorAlert" class="alert alert-danger d-none mt-4" role="alert">
+            <i class="fas fa-exclamation-triangle me-2"></i>
+            <span id="errorMessage"></span>
+        </div>
+    </div>
+</div>
+
+<script>
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('file-input');
+    const analyzeBtn = document.getElementById('analyzeBtn');
+    const batchBtn = document.getElementById('batchBtn');
+    const dashBtn = document.getElementById('dashBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const loadingEl = document.getElementById('loading');
+    const resultsEl = document.getElementById('results');
+    const resultsContent = document.getElementById('results-content');
+    const compareBtn = document.getElementById('compareBtn');
+    const compareView = document.getElementById('compareView');
+    let latestResults = [];
+
+    dropZone.addEventListener('click', () => fileInput.click());
+    dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', (e) => {
+        e.preventDefault(); dropZone.classList.remove('dragover');
+        if (e.dataTransfer.files.length) { fileInput.files = e.dataTransfer.files; showFileStatus(e.dataTransfer.files[0].name); }
+    });
+    fileInput.addEventListener('change', () => { if (fileInput.files.length) showFileStatus(fileInput.files[0].name); });
+
+    function showFileStatus(name) {
+        dropZone.innerHTML = `\n            <p class="mb-1">✅ File selected: <strong>${name}</strong></p>\n            <small class="text-muted">Click to change file</small>\n            <input type="file" class="form-control mt-2" accept=".pdf,.doc,.docx,.txt" style="display:none;">\n        `;
+        dropZone.onclick = () => fileInput.click();
+    }
+
+    analyzeBtn.addEventListener('click', analyzeResume);
+    batchBtn.addEventListener('click', () => window.location.href = '/batch');
+    dashBtn.addEventListener('click', () => window.location.href = '/dashboard');
+    clearBtn.addEventListener('click', clearAll);
+
+    function analyzeResume() {
+        const text = document.getElementById('resume-text').value;
+        const file = fileInput.files[0];
+        if (!text && !file) { showError('Please paste resume text or upload a file.'); return; }
+        loadingEl.style.display = 'block'; resultsEl.style.display = 'none';
+        const formData = new FormData(); if (file) formData.append('resume_file', file); if (text) formData.append('resume_text', text);
+        fetch('/predict', { method: 'POST', body: formData })
+            .then(res => res.json())
+            .then(data => { loadingEl.style.display = 'none'; displayResults(data); })
+            .catch(err => { loadingEl.style.display = 'none'; showError('Network error'); });
+    }
+
+    function displayResults(data) {
+        latestResults = [];
+        resultsContent.innerHTML = '';
+        // support array or single object
+        const items = Array.isArray(data) ? data : [data];
+        items.forEach((d, i) => {
+            latestResults.push(d);
+            const el = document.createElement('div');
+            el.className = 'result-item d-flex justify-content-between align-items-start';
+            const left = document.createElement('div');
+            // Normalize confidence display: accept number (0-1), numeric string, or already formatted percent string
+            let confText = 'N/A';
+            if (d.confidence !== undefined && d.confidence !== null) {
+                if (typeof d.confidence === 'number' && !isNaN(d.confidence)) {
+                    confText = (d.confidence * 100).toFixed(1) + '%';
+                } else if (typeof d.confidence === 'string') {
+                    const s = d.confidence.trim();
+                    if (s.endsWith('%')) {
+                        confText = s;
+                    } else if (!isNaN(parseFloat(s))) {
+                        // treat as 0-1 or 0-100 depending on value
+                        const num = parseFloat(s);
+                        confText = (num <= 1 ? (num * 100) : num).toFixed(1) + '%';
+                    } else {
+                        confText = s;
+                    }
+                }
+            }
+
+            left.innerHTML = `
+                <div><strong>${d.filename || ('Result ' + (i+1))}</strong></div>
+                <div class="mt-1"><strong>Category:</strong> ${d.category || 'N/A'}</div>
+                <div><strong>Confidence:</strong> ${confText}</div>
+                ${d.cleaned_text_preview ? `<div class="mt-2 small text-muted">${d.cleaned_text_preview.slice(0,300)}${d.cleaned_text_preview.length>300?'...':''}</div>` : ''}
+            `;
+            const right = document.createElement('div');
+            right.innerHTML = `<div class="form-check"><input class="form-check-input selectRow" type="checkbox" data-idx="${i}" id="select-${i}"></div>`;
+            el.appendChild(left); el.appendChild(right);
+            resultsContent.appendChild(el);
+        });
+        attachCheckboxListeners();
+        resultsEl.style.display = 'block';
+    }
+
+    function attachCheckboxListeners() {
+        document.querySelectorAll('.selectRow').forEach(cb => cb.addEventListener('change', onSelectionChange));
+    }
+
+    function onSelectionChange() {
+        const checked = Array.from(document.querySelectorAll('.selectRow:checked'));
+        compareBtn.disabled = checked.length !== 2;
+    }
+
+    compareBtn.addEventListener('click', function() {
+        const checked = Array.from(document.querySelectorAll('.selectRow:checked'));
+        if (checked.length !== 2) return;
+        const idx1 = Number(checked[0].dataset.idx);
+        const idx2 = Number(checked[1].dataset.idx);
+        const left = latestResults[idx1];
+        const right = latestResults[idx2];
+        document.getElementById('compareLeft').textContent = left.cleaned_text_preview || JSON.stringify(left, null, 2);
+        document.getElementById('compareRight').textContent = right.cleaned_text_preview || JSON.stringify(right, null, 2);
+        compareView.style.display = 'block'; compareView.scrollIntoView({ behavior: 'smooth' });
+    });
+
+    function clearAll() {
+        document.getElementById('resume-text').value = '';
+        fileInput.value = '';
+        resultsContent.innerHTML = '';
+        resultsEl.style.display = 'none';
+        compareView.style.display = 'none';
+        dropZone.innerHTML = `\n            <p class="mb-1">📤 Drag & drop or click to upload</p>\n            <small class="text-muted">Supports PDF, DOC, DOCX, TXT (max 5MB)</small>\n            <input type="file" id="file-input" class="form-control mt-2" accept=".pdf,.doc,.docx,.txt" style="display:none;">\n        `;
+        // re-bind file input and dropzone events
+        const newFileInput = document.getElementById('file-input');
+        if (newFileInput) {
+            newFileInput.addEventListener('change', () => { if (newFileInput.files.length) showFileStatus(newFileInput.files[0].name); });
+        }
+        dropZone.onclick = () => fileInput.click();
+    }
+
+    function showError(msg) {
+        const el = document.getElementById('errorAlert');
+        document.getElementById('errorMessage').textContent = msg;
+        el.classList.remove('d-none');
+    }
+    function hideError() { document.getElementById('errorAlert').classList.add('d-none'); }
+</script>
+
+</body>
+</html>

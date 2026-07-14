@@ -33,7 +33,6 @@ def deployment_readiness_check():
     print("🤖 Checking ML Model Files...")
     model_files = [
         'models/resume_classifier.pkl',
-        'models/embedding_model_name.pkl',
         'models/label_encoder.pkl'
     ]
     

@@ -1,1 +1,2 @@
-Sara Khan\nNLP Research Intern with 1 year experience. Worked on transformer-based models and text preprocessing. Familiar with PyTorch and HuggingFace.\n
+Sara Khan
+NLP Research Intern with 1 year experience. Worked on transformer-based models and text preprocessing. Familiar with PyTorch and HuggingFace.

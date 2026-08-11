@@ -72,7 +72,6 @@
         <!-- Action Buttons -->
         <div class="d-flex gap-2 flex-wrap mt-4 mb-3">
             <button class="btn btn-primary" id="analyzeBtn">🚀 Analyze Resume</button>
-            <button class="btn btn-outline-secondary" id="batchBtn">📁 Batch Analyze</button>
             <button class="btn btn-outline-info" id="dashBtn">📊 Dashboard</button>
             <button class="btn btn-outline-danger" id="clearBtn">🗑️ Clear</button>
         </div>
@@ -116,7 +115,6 @@
     const dropZone = document.getElementById('dropZone');
     const fileInput = document.getElementById('file-input');
     const analyzeBtn = document.getElementById('analyzeBtn');
-    const batchBtn = document.getElementById('batchBtn');
     const dashBtn = document.getElementById('dashBtn');
     const clearBtn = document.getElementById('clearBtn');
     const loadingEl = document.getElementById('loading');
@@ -141,7 +139,6 @@
     }
 
     analyzeBtn.addEventListener('click', analyzeResume);
-    batchBtn.addEventListener('click', () => window.location.href = '/batch');
     dashBtn.addEventListener('click', () => window.location.href = '/dashboard');
     clearBtn.addEventListener('click', clearAll);
 

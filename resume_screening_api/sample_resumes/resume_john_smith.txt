@@ -1,1 +1,2 @@
-John Smith\nMachine Learning Engineer, 3+ years. Experience with TensorFlow, PyTorch, Kubernetes, and model serving. Familiar with SQL and data pipelines.\n
+John Smith
+Machine Learning Engineer, 3+ years. Experience with TensorFlow, PyTorch, Kubernetes, and model serving. Familiar with SQL and data pipelines.

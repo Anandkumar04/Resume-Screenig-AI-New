@@ -1,1 +1,2 @@
-Jane Doe\nData Scientist with 5 years experience in Python, SQL, Pandas, scikit-learn. Worked on NLP projects and productionized models with Docker and AWS.\n
+Jane Doe
+Data Scientist with 5 years experience in Python, SQL, Pandas, scikit-learn. Worked on NLP projects and productionized models with Docker and AWS.

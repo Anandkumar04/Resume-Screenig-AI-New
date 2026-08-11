@@ -3,6 +3,21 @@ import os
 import re
 import sys
 import pickle
+
+
+def _configure_console_encoding():
+    """Avoid Windows cp1252 crashes when logging Unicode status messages."""
+    for stream_name in ('stdout', 'stderr'):
+        stream = getattr(sys, stream_name, None)
+        if stream is None or not hasattr(stream, 'reconfigure'):
+            continue
+        try:
+            stream.reconfigure(encoding='utf-8', errors='replace')
+        except Exception:
+            pass
+
+
+_configure_console_encoding()
 import threading
 from collections import Counter
 from datetime import datetime
@@ -422,11 +437,6 @@ def index():
     return render_template('index.html')
 
 
-@app.route('/test-page')
-def test_page():
-    return render_template('test.html')
-
-
 @app.route('/test', methods=['GET', 'POST'])
 def test():
     if request.method == 'GET':
@@ -520,60 +530,6 @@ def insights():
         return jsonify({'error': f'Server error: {str(e)}'}), 500
 
 
-@app.route('/batch_predict', methods=['POST'])
-def batch_predict():
-    """Predict multiple resumes in one request."""
-    try:
-        try:
-            model = get_model()
-        except Exception:
-            return jsonify({'error': 'Model not loaded. Please train the model first.'}), 500
-
-        files = request.files.getlist('resume_files') or []
-        if not files and 'resume_file' in request.files:
-            files = request.files.getlist('resume_file')
-
-        results = []
-        for f in files:
-            filename = secure_filename(f.filename) if f and f.filename else 'unknown'
-            if not f or not f.filename:
-                continue
-
-            tmp_path = os.path.join(app.config['UPLOAD_FOLDER'], f'_batch_{filename}')
-            f.save(tmp_path)
-            try:
-                ext = os.path.splitext(filename)[1].lower()
-                cleaned = clean_resume(extract_text_from_file(tmp_path, ext))
-            except Exception as e:
-                cleaned = None
-                results.append({'filename': filename, 'error': str(e)})
-                if os.path.exists(tmp_path):
-                    os.remove(tmp_path)
-                continue
-
-            if not cleaned:
-                results.append({'filename': filename, 'error': 'Empty after cleaning'})
-                if os.path.exists(tmp_path):
-                    os.remove(tmp_path)
-                continue
-
-            category, confidence = predict_category(cleaned, model)
-            results.append({
-                'filename': filename,
-                'category': category,
-                'confidence': f'{confidence:.2%}',
-                'match_score': None,
-                'cleaned_text_preview': cleaned[:300] if cleaned else None,
-            })
-
-            if os.path.exists(tmp_path):
-                os.remove(tmp_path)
-
-        return jsonify({'results': results})
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
-
-
 @app.route('/dashboard')
 def dashboard():
     """Simple dashboard with totals, category distribution and recent uploads."""
@@ -582,7 +538,7 @@ def dashboard():
 
     files = []
     for path in uploads_dir.iterdir():
-        if path.is_file() and not path.name.startswith('_batch_'):
+        if path.is_file():
             stat = path.stat()
             files.append({'filename': path.name, 'mtime': stat.st_mtime})
 

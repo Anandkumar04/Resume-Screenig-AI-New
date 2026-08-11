@@ -6,6 +6,21 @@ This script trains the model and prepares the application for use.
 import os
 import sys
 
+
+def _configure_console_encoding():
+    for stream_name in ('stdout', 'stderr'):
+        stream = getattr(sys, stream_name, None)
+        if stream is None or not hasattr(stream, 'reconfigure'):
+            continue
+        try:
+            stream.reconfigure(encoding='utf-8', errors='replace')
+        except Exception:
+            pass
+
+
+_configure_console_encoding()
+
+
 def setup_environment():
     """Set up the environment and train the model"""
     print("=" * 60)

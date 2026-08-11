@@ -1,4 +1,10 @@
 @echo off
 setlocal
 cd /d %~dp0
-"%~dp0..\.venv\Scripts\python.exe" app.py
+if exist ".venv\Scripts\python.exe" (
+    ".venv\Scripts\python.exe" app.py
+) else if exist "..\.venv\Scripts\python.exe" (
+    "..\.venv\Scripts\python.exe" app.py
+) else (
+    python app.py
+)

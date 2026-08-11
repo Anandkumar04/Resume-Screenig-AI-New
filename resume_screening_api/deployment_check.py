@@ -4,6 +4,21 @@ Pre-Deployment Checklist for Resume Screening AI
 import os
 import sys
 
+
+def _configure_console_encoding():
+    for stream_name in ('stdout', 'stderr'):
+        stream = getattr(sys, stream_name, None)
+        if stream is None or not hasattr(stream, 'reconfigure'):
+            continue
+        try:
+            stream.reconfigure(encoding='utf-8', errors='replace')
+        except Exception:
+            pass
+
+
+_configure_console_encoding()
+
+
 def deployment_readiness_check():
     print("🚀 DEPLOYMENT READINESS CHECK")
     print("="*50)
@@ -68,7 +83,7 @@ def deployment_readiness_check():
     # 5. Check requirements.txt
     print("📦 Checking Dependencies...")
     if os.path.exists('requirements.txt'):
-        with open('requirements.txt', 'r') as f:
+        with open('requirements.txt', 'r', encoding='utf-8') as f:
             requirements = f.read()
             essential_packages = ['flask', 'scikit-learn', 'pandas', 'nltk', 'numpy']
             missing_packages = []
@@ -85,7 +100,7 @@ def deployment_readiness_check():
     # 6. Security check
     print("🔒 Security Check...")
     if os.path.exists('app.py'):
-        with open('app.py', 'r') as f:
+        with open('app.py', 'r', encoding='utf-8') as f:
             app_content = f.read()
             
             if 'debug=True' in app_content and 'host=' in app_content:

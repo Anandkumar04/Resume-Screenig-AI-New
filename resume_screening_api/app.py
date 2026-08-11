@@ -76,7 +76,11 @@ except LookupError:
 
 app = Flask(__name__)
 
-app.config['UPLOAD_FOLDER'] = os.getenv('UPLOAD_FOLDER', 'uploads')
+APP_DIR = Path(__file__).resolve().parent
+DATASET_PATH = APP_DIR.parent / 'resume_dataset.csv'
+MODEL_PATH = APP_DIR / 'models' / 'resume_classifier.pkl'
+
+app.config['UPLOAD_FOLDER'] = os.getenv('UPLOAD_FOLDER', str(APP_DIR / 'uploads'))
 app.config['MAX_CONTENT_LENGTH'] = int(os.getenv('MAX_CONTENT_LENGTH', '16777216'))
 app.config['SECRET_KEY'] = os.getenv('SECRET_KEY', 'dev-secret-key-change-in-production')
 
@@ -216,12 +220,30 @@ def extract_resume_text_from_request(req):
 
 def load_model():
     """Load the trained scikit-learn classifier lazily."""
-    model_path = 'models/resume_classifier.pkl'
-    if not os.path.exists(model_path):
-        raise FileNotFoundError('Model files not found. Please train the model first.')
+    if not MODEL_PATH.exists():
+        raise FileNotFoundError(f'Model file not found at {MODEL_PATH}. Run python -m models.train_model')
 
-    with open(model_path, 'rb') as f:
+    with open(MODEL_PATH, 'rb') as f:
         return pickle.load(f)
+
+
+def ensure_model_trained():
+    """Train the classifier during deploy if the pickle artifact is missing."""
+    if MODEL_PATH.exists():
+        return True
+
+    if not DATASET_PATH.exists():
+        print(f'Cannot auto-train model: dataset missing at {DATASET_PATH}')
+        return False
+
+    print('Model artifact missing; training classifier before serving requests...')
+    try:
+        from models.train_model import train_and_save_model
+        train_and_save_model()
+        return MODEL_PATH.exists()
+    except Exception as exc:
+        print(f'Auto-training failed: {exc}')
+        return False
 
 
 # Lazy caches keep Render's free-tier startup lean.
@@ -239,6 +261,8 @@ def get_model():
 
     with _model_lock:
         if _model is None:
+            if not MODEL_PATH.exists():
+                ensure_model_trained()
             try:
                 _model = load_model()
                 print('Model loaded successfully!')
@@ -247,6 +271,36 @@ def get_model():
                 raise RuntimeError(f'Model loading failed: {exc}') from exc
 
     return _model
+
+
+def predict_with_fallback(cleaned_text):
+    """Return category/confidence using ML when possible, otherwise keyword fallback."""
+    fallback_used = False
+    category = None
+    probability = None
+
+    try:
+        model = get_model()
+        category, probability = predict_category(cleaned_text, model)
+    except Exception as exc:
+        print(f'ML model unavailable, using keyword fallback: {exc}')
+
+    prob_float = float(probability) if probability is not None else None
+    if prob_float is None or prob_float < 0.20:
+        fb_cat, fb_conf = get_category_fallback(cleaned_text)
+        if fb_cat and fb_conf and (prob_float is None or fb_conf > prob_float):
+            category = fb_cat
+            probability = fb_conf
+            fallback_used = True
+
+    if category is None:
+        fb_cat, fb_conf = get_category_fallback(cleaned_text)
+        if fb_cat:
+            category = fb_cat
+            probability = fb_conf
+            fallback_used = True
+
+    return category, probability, fallback_used
 
 
 def _reset_cached_resources():
@@ -362,7 +416,7 @@ def get_search_index():
 
     with _search_index_lock:
         if _search_index_df is None:
-            dataset_path = Path('..') / 'resume_dataset.csv'
+            dataset_path = DATASET_PATH
             if not dataset_path.exists():
                 print(f'Dataset not found at {dataset_path}; /search endpoint will be unavailable')
                 return None
@@ -456,6 +510,8 @@ def health():
     return jsonify({
         'app': 'ok',
         'model_loaded': bool(_model is not None),
+        'model_available': MODEL_PATH.exists(),
+        'dataset_available': DATASET_PATH.exists(),
         'search_index_ready': bool(_search_index_df is not None),
     })
 
@@ -471,29 +527,13 @@ def predict():
         if not resume_text.strip():
             return jsonify({'error': 'Resume text is empty'}), 400
 
-        try:
-            model = get_model()
-        except Exception as exc:
-            print(f'Model components not loaded: {exc}')
-            return jsonify({'error': 'Model not loaded. Please train the model first.'}), 500
-
         cleaned_text = clean_resume(resume_text)
         if not cleaned_text.strip():
             return jsonify({'error': 'Resume text is empty after cleaning'}), 400
 
-        category, probability = predict_category(cleaned_text, model)
-
-        fallback_used = False
-        try:
-            prob_float = float(probability) if probability is not None else None
-            if prob_float is None or prob_float < 0.20:
-                fb_cat, fb_conf = get_category_fallback(cleaned_text)
-                if fb_cat and fb_conf and (prob_float is None or fb_conf > prob_float):
-                    category = fb_cat
-                    probability = fb_conf
-                    fallback_used = True
-        except Exception as e:
-            print(f'Fallback category check failed: {e}')
+        category, probability, fallback_used = predict_with_fallback(cleaned_text)
+        if not category:
+            return jsonify({'error': 'Could not classify resume. Model may be missing and no matching skills were found.'}), 503
 
         result = {
             'category': category,
@@ -559,7 +599,7 @@ def dashboard():
                 except Exception:
                     continue
         else:
-            ds_path = Path('..') / 'resume_dataset.csv'
+            ds_path = DATASET_PATH
             if ds_path.exists():
                 df = pd.read_csv(ds_path)
                 if 'Category' in df.columns:
@@ -625,7 +665,7 @@ def search_resumes():
 def get_categories():
     """Get all available categories from the dataset."""
     try:
-        df = pd.read_csv('../resume_dataset.csv')
+        df = pd.read_csv(DATASET_PATH)
         categories = df['Category'].unique().tolist()
         return jsonify({'categories': categories})
     except Exception as e:
@@ -637,7 +677,12 @@ def train_model():
     """Trigger retraining and clear the in-memory cache."""
     try:
         import subprocess
-        result = subprocess.run([sys.executable, 'models/train_model.py'], capture_output=True, text=True, cwd='.')
+        result = subprocess.run(
+            [sys.executable, '-m', 'models.train_model'],
+            capture_output=True,
+            text=True,
+            cwd=str(APP_DIR),
+        )
         if result.returncode == 0:
             _reset_cached_resources()
             return jsonify({'message': 'Model trained successfully!', 'output': result.stdout})

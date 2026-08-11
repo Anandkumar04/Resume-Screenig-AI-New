@@ -149,9 +149,17 @@
         loadingEl.style.display = 'block'; resultsEl.style.display = 'none';
         const formData = new FormData(); if (file) formData.append('resume_file', file); if (text) formData.append('resume_text', text);
         fetch('/predict', { method: 'POST', body: formData })
-            .then(res => res.json())
-            .then(data => { loadingEl.style.display = 'none'; displayResults(data); })
-            .catch(err => { loadingEl.style.display = 'none'; showError('Network error'); });
+            .then(res => res.json().then(data => ({ ok: res.ok, data })))
+            .then(({ ok, data }) => {
+                loadingEl.style.display = 'none';
+                if (!ok || data.error) {
+                    showError(data.error || 'Analysis failed. Please try again.');
+                    return;
+                }
+                hideError();
+                displayResults(data);
+            })
+            .catch(() => { loadingEl.style.display = 'none'; showError('Network error. Check your connection and try again.'); });
     }
 
     function displayResults(data) {

@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: resume-screening
+    runtime: python
+    plan: free
+    buildCommand: bash build.sh
+    startCommand: cd resume_screening_api && gunicorn wsgi:app --bind 0.0.0.0:$PORT --workers 1 --timeout 180
+    envVars:
+      - key: FLASK_ENV
+        value: production
+      - key: PYTHON_VERSION
+        value: 3.11.9

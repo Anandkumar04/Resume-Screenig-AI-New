@@ -1,6 +1,7 @@
 import os
 import pickle
 import re
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -30,12 +31,13 @@ def clean_resume(resume_text):
 
 def save_model(model, label_encoder):
     """Persist the trained classifier and label encoder for deployment."""
-    os.makedirs('models', exist_ok=True)
+    models_dir = Path(__file__).resolve().parent
+    models_dir.mkdir(parents=True, exist_ok=True)
 
-    with open('models/resume_classifier.pkl', 'wb') as f:
+    with open(models_dir / 'resume_classifier.pkl', 'wb') as f:
         pickle.dump(model, f)
 
-    with open('models/label_encoder.pkl', 'wb') as f:
+    with open(models_dir / 'label_encoder.pkl', 'wb') as f:
         pickle.dump(label_encoder, f)
 
     print('Model saved successfully!')
@@ -44,8 +46,9 @@ def save_model(model, label_encoder):
 def train_and_save_model():
     """Train a lightweight TF-IDF classifier and save it as a pickle."""
     print('Loading dataset...')
-    dataset_path = os.path.join('..', 'resume_dataset.csv')
-    if not os.path.exists(dataset_path):
+    app_dir = Path(__file__).resolve().parent.parent
+    dataset_path = app_dir.parent / 'resume_dataset.csv'
+    if not dataset_path.exists():
         print(f'Dataset not found at {dataset_path}')
         return 0.0
 
